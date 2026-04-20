@@ -1,0 +1,2 @@
+numpy>=1.26.0,<3.0.0
+openai-whisper>=20240930

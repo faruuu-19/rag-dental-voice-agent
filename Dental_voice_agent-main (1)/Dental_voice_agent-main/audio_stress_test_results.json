@@ -1,0 +1,41 @@
+{
+  "ws_url": "ws://127.0.0.1:8000/ws/chat",
+  "audio_path": "scripts\\demo_booking.wav",
+  "concurrent_users": 4,
+  "avg_latency_s": 2.373,
+  "max_latency_s": 3.08,
+  "results": [
+    {
+      "user_index": 0,
+      "latency_s": 1.589,
+      "transcript": "This is a test of me recording my voice.",
+      "reply": "I can only assist with dental appointment scheduling, rescheduling, cancellations, and clinic information. How can I help you with that today?",
+      "delta_events": 2,
+      "audio_buffered_events": 117
+    },
+    {
+      "user_index": 1,
+      "latency_s": 2.195,
+      "transcript": "This is a test of me recording my voice.",
+      "reply": "I can only assist with dental appointment scheduling, rescheduling, cancellations, and clinic information. How can I help you with that today?",
+      "delta_events": 2,
+      "audio_buffered_events": 117
+    },
+    {
+      "user_index": 2,
+      "latency_s": 3.08,
+      "transcript": "This is a test of me recording my voice.",
+      "reply": "I can only assist with dental appointment scheduling, rescheduling, cancellations, and clinic information. How can I help you with that today?",
+      "delta_events": 2,
+      "audio_buffered_events": 117
+    },
+    {
+      "user_index": 3,
+      "latency_s": 2.628,
+      "transcript": "This is a test of me recording my voice.",
+      "reply": "I can only assist with dental appointment scheduling, rescheduling, cancellations, and clinic information. How can I help you with that today?",
+      "delta_events": 2,
+      "audio_buffered_events": 117
+    }
+  ]
+}

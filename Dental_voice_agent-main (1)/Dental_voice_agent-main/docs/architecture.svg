@@ -1,0 +1,85 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="740" viewBox="0 0 1200 740">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8f2e8"/>
+      <stop offset="100%" stop-color="#edf3f1"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#17323e"/>
+      <stop offset="100%" stop-color="#275367"/>
+    </linearGradient>
+    <style>
+      .title { font: 700 28px 'Trebuchet MS', sans-serif; fill: #17323e; }
+      .label { font: 700 19px 'Trebuchet MS', sans-serif; fill: #17323e; }
+      .small { font: 500 15px 'Trebuchet MS', sans-serif; fill: #48616b; }
+      .card { fill: white; stroke: #d8e2df; stroke-width: 2; rx: 24; }
+      .dark { fill: url(#panel); stroke: none; rx: 26; }
+      .darkText { font: 700 20px 'Trebuchet MS', sans-serif; fill: #f4f8f8; }
+      .darkSmall { font: 500 15px 'Trebuchet MS', sans-serif; fill: #dce8ea; }
+      .arrow { stroke: #c86d3e; stroke-width: 4; fill: none; marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#c86d3e"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="740" fill="url(#bg)"/>
+  <text x="70" y="72" class="title">SmileCare Dental Clinic RAG + Tools Architecture</text>
+
+  <rect x="70" y="130" width="220" height="110" class="card"/>
+  <text x="110" y="180" class="label">Web UI</text>
+  <text x="110" y="208" class="small">HTML + JS chat client</text>
+
+  <rect x="360" y="110" width="500" height="450" class="dark"/>
+  <text x="520" y="160" class="darkText">FastAPI Backend</text>
+  <text x="450" y="195" class="darkSmall">WebSocket streaming, REST helpers, session lifecycle</text>
+
+  <rect x="420" y="235" width="380" height="120" class="card"/>
+  <text x="500" y="280" class="label">Conversation Manager</text>
+  <text x="463" y="310" class="small">History trimming, prompt assembly, streaming output</text>
+  <text x="470" y="335" class="small">Planner chooses RAG and tool calls before generation</text>
+
+  <rect x="100" y="430" width="250" height="135" class="card"/>
+  <text x="155" y="480" class="label">Retrieval Module</text>
+  <text x="125" y="512" class="small">Sentence embeddings</text>
+  <text x="125" y="536" class="small">Local vector index (NumPy)</text>
+
+  <rect x="860" y="430" width="270" height="170" class="card"/>
+  <text x="935" y="476" class="label">MCP Tool Server</text>
+  <text x="900" y="505" class="small">Streamable HTTP endpoint mounted in FastAPI</text>
+  <text x="900" y="532" class="small">CRM, calendar, catalog, calculator tools</text>
+  <text x="900" y="559" class="small">Schemas shared with orchestrator</text>
+
+  <rect x="430" y="395" width="170" height="100" class="card"/>
+  <text x="467" y="440" class="label">CRM</text>
+  <text x="455" y="466" class="small">SQLite memory</text>
+
+  <rect x="615" y="395" width="170" height="100" class="card"/>
+  <text x="642" y="440" class="label">Calendar</text>
+  <text x="637" y="466" class="small">SQLite bookings</text>
+
+  <rect x="430" y="515" width="170" height="100" class="card"/>
+  <text x="470" y="560" class="label">Catalog</text>
+  <text x="455" y="586" class="small">Local price lookup</text>
+
+  <rect x="615" y="515" width="170" height="100" class="card"/>
+  <text x="644" y="560" class="label">Calculator</text>
+  <text x="654" y="586" class="small">Safe AST eval</text>
+
+  <rect x="410" y="640" width="400" height="60" class="card"/>
+  <text x="520" y="678" class="label">LLM Engine</text>
+  <text x="620" y="678" class="small">llama.cpp on local CPU, fallback extractive responder when unset</text>
+
+  <path d="M290 185 L345 185" class="arrow"/>
+  <path d="M610 355 L610 392" class="arrow"/>
+  <path d="M535 355 L260 430" class="arrow"/>
+  <path d="M740 355 L930 430" class="arrow"/>
+  <path d="M520 496 L520 515" class="arrow"/>
+  <path d="M700 496 L700 515" class="arrow"/>
+  <path d="M610 615 L610 638" class="arrow"/>
+
+  <text x="322" y="170" class="small">WebSocket JSON</text>
+  <text x="277" y="408" class="small">top-k document chunks</text>
+  <text x="910" y="410" class="small">tool calls + results</text>
+</svg>
+

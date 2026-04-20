@@ -1,0 +1,116 @@
+{
+  "info": {
+    "name": "SmileCare Conversational AI",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "REST and WebSocket checks for the SmileCare voice assistant extended with RAG and MCP tools."
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
+        }
+      }
+    },
+    {
+      "name": "Create Session",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/sessions",
+          "host": ["{{baseUrl}}"],
+          "path": ["sessions"]
+        }
+      }
+    },
+    {
+      "name": "Chat Turn",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message\": \"What does the clinic say about whitening aftercare?\",\n  \"voice_reply\": false,\n  \"session\": {{sessionPayload}}\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/chat",
+          "host": ["{{baseUrl}}"],
+          "path": ["chat"]
+        }
+      }
+    },
+    {
+      "name": "List Tools",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/tools",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "tools"]
+        }
+      }
+    },
+    {
+      "name": "Read Profile",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/profile/{{profileId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "profile", "{{profileId}}"]
+        }
+      }
+    },
+    {
+      "name": "Rebuild Index",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/reindex",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "reindex"]
+        }
+      }
+    },
+    {
+      "name": "Reset Session",
+      "request": {
+        "method": "DELETE",
+        "url": {
+          "raw": "{{baseUrl}}/sessions/{{sessionId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["sessions", "{{sessionId}}"]
+        }
+      }
+    },
+    {
+      "name": "WebSocket URL",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "ws://127.0.0.1:8000/ws/chat",
+          "protocol": "ws",
+          "host": ["127", "0", "0", "1"],
+          "port": "8000",
+          "path": ["ws", "chat"]
+        },
+        "description": "Open this URL in Postman's WebSocket client. After receiving the initial session event, send {\"message\":\"What does the clinic say about whitening aftercare?\",\"voice_reply\":false,\"session\":<session object>}. The socket now may also emit a `context` event with retrieval and tool timings before the streamed `delta` events."
+      }
+    }
+  ],
+  "variable": [
+    {"key": "baseUrl", "value": "http://127.0.0.1:8000"},
+    {"key": "sessionId", "value": "replace-me"},
+    {"key": "profileId", "value": "replace-me"},
+    {"key": "sessionPayload", "value": "{\"session_id\":\"replace-me\",\"profile_id\":\"replace-me\",\"window_size\":12,\"history\":[],\"intent\":null,\"state\":null,\"entities\":{},\"policy_flags\":{},\"conversation_summary\":\"\",\"long_term_memory\":{}}"}
+  ]
+}

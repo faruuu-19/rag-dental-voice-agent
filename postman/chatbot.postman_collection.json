@@ -1,0 +1,64 @@
+{
+  "info": {
+    "_postman_id": "a1e0f883-b9fd-4976-b16f-7c95e1b24e61",
+    "name": "Northstar Dental Assistant",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "HTTP smoke tests for the RAG + tools chatbot. The WebSocket route is ws://localhost:8000/ws/chat with JSON payloads documented in README.md."
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
+        }
+      }
+    },
+    {
+      "name": "List Tools",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/tools",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "tools"]
+        }
+      }
+    },
+    {
+      "name": "Read Demo Profile",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/profile/demo-user",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "profile", "demo-user"]
+        }
+      }
+    },
+    {
+      "name": "Rebuild Index",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/reindex",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "reindex"]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    }
+  ]
+}

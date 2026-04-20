@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmileCare Conversational AI</title>
+  <style>
+    :root {
+      --bg: #f3efe7;
+      --bg-accent: radial-gradient(circle at top left, rgba(9, 135, 120, 0.18), transparent 36%), radial-gradient(circle at bottom right, rgba(230, 98, 67, 0.18), transparent 34%);
+      --panel: rgba(255, 255, 255, 0.82);
+      --panel-strong: rgba(255, 255, 255, 0.95);
+      --text: #162021;
+      --muted: #64706f;
+      --brand: #0d756f;
+      --brand-strong: #095f5b;
+      --accent: #ff5ca8;
+      --accent-strong: #f14697;
+      --assistant: #edf7f5;
+      --user: #162021;
+      --user-text: #f7faf9;
+      --border: rgba(22, 32, 33, 0.12);
+      --shadow: 0 20px 50px rgba(22, 32, 33, 0.12);
+      --font-sans: "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif;
+      --font-serif: "Iowan Old Style", "Palatino Linotype", serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background: var(--bg-accent), var(--bg);
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .app {
+      width: min(1080px, 100%);
+      min-height: min(820px, calc(100vh - 48px));
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 32px;
+      backdrop-filter: blur(20px);
+      box-shadow: var(--shadow);
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      background: linear-gradient(180deg, rgba(9, 117, 111, 0.96), rgba(12, 74, 84, 0.92));
+      color: #eef6f5;
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .eyebrow {
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      font-size: 12px;
+      opacity: 0.8;
+    }
+
+    .sidebar h1 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: clamp(2rem, 3vw, 3rem);
+      line-height: 0.95;
+      font-weight: 600;
+    }
+
+    .sidebar p {
+      margin: 0;
+      line-height: 1.55;
+      color: rgba(238, 246, 245, 0.84);
+    }
+
+    .stat {
+      padding: 14px 16px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      opacity: 0.78;
+      margin-bottom: 8px;
+    }
+
+    .main {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      background: linear-gradient(180deg, rgba(255,255,255,0.82), rgba(255,255,255,0.95));
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+
+    .toolbar h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .toolbar button {
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 16px;
+      background: var(--brand);
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 160ms ease, background 160ms ease;
+    }
+
+    .toolbar button.secondary {
+      background: rgba(13, 117, 111, 0.12);
+      color: var(--brand-strong);
+    }
+
+    .toolbar button:hover { transform: translateY(-1px); }
+
+    .messages {
+      padding: 28px 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      scroll-behavior: smooth;
+    }
+
+    .message {
+      max-width: min(78%, 680px);
+      padding: 16px 18px;
+      border-radius: 22px;
+      line-height: 1.5;
+      animation: rise 220ms ease;
+      white-space: pre-wrap;
+    }
+
+    .message.assistant {
+      background: var(--assistant);
+      border-top-left-radius: 8px;
+      align-self: flex-start;
+      color: var(--text);
+    }
+
+    .message.user {
+      background: var(--user);
+      color: var(--user-text);
+      border-top-right-radius: 8px;
+      align-self: flex-end;
+    }
+
+    .composer {
+      padding: 20px 24px 24px;
+      border-top: 1px solid var(--border);
+    }
+
+    .composer-shell {
+      display: flex;
+      align-items: end;
+      gap: 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      background: var(--panel-strong);
+      box-shadow: 0 10px 25px rgba(22, 32, 33, 0.06);
+    }
+
+    form {
+      flex: 1;
+      display: flex;
+      align-items: end;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    textarea {
+      flex: 1;
+      min-height: 58px;
+      max-height: 180px;
+      resize: vertical;
+      border-radius: 18px;
+      border: 0;
+      padding: 14px 16px;
+      font: inherit;
+      background: transparent;
+      color: var(--text);
+      outline: none;
+    }
+
+    .composer-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn,
+    .send,
+    .voice-action {
+      border: 0;
+      cursor: pointer;
+      transition: transform 160ms ease, background 160ms ease, opacity 160ms ease;
+    }
+
+    .icon-btn,
+    .send {
+      width: 50px;
+      height: 50px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+    }
+
+    .icon-btn {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid rgba(22, 32, 33, 0.08);
+    }
+
+    .icon-btn:hover,
+    .send:hover,
+    .voice-action:hover {
+      transform: translateY(-1px);
+    }
+
+    .send {
+      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+      color: white;
+      font-size: 1rem;
+      font-weight: 800;
+      box-shadow: 0 12px 24px rgba(255, 92, 168, 0.28);
+    }
+
+    .icon-btn svg,
+    .send svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .recording-panel {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      width: 100%;
+      min-height: 58px;
+      padding: 4px 4px 4px 10px;
+    }
+
+    .composer-shell.recording form {
+      display: none;
+    }
+
+    .composer-shell.recording .recording-panel {
+      display: flex;
+    }
+
+    .recording-state {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .voice-pulse {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: #e66243;
+      box-shadow: 0 0 0 rgba(230, 98, 67, 0.45);
+      animation: pulse 1.4s ease infinite;
+      flex-shrink: 0;
+    }
+
+    .waveform {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 96px;
+      height: 36px;
+      flex-shrink: 0;
+    }
+
+    .waveform span {
+      width: 4px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(9, 117, 111, 0.25), rgba(9, 117, 111, 0.92));
+      animation: wave 1.2s ease-in-out infinite;
+      transform-origin: center;
+    }
+
+    .waveform span:nth-child(1) { height: 10px; animation-delay: 0s; }
+    .waveform span:nth-child(2) { height: 18px; animation-delay: 0.1s; }
+    .waveform span:nth-child(3) { height: 28px; animation-delay: 0.2s; }
+    .waveform span:nth-child(4) { height: 34px; animation-delay: 0.3s; }
+    .waveform span:nth-child(5) { height: 22px; animation-delay: 0.4s; }
+    .waveform span:nth-child(6) { height: 14px; animation-delay: 0.5s; }
+
+    .voice-copy {
+      min-width: 0;
+    }
+
+    .voice-copy strong {
+      display: block;
+      font-size: 0.95rem;
+    }
+
+    .voice-copy span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.86rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .voice-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .voice-action {
+      min-height: 46px;
+      border-radius: 999px;
+      padding: 0 16px;
+      font-weight: 700;
+    }
+
+    .voice-action.cancel {
+      background: rgba(22, 32, 33, 0.08);
+      color: var(--text);
+    }
+
+    .voice-action.end {
+      background: linear-gradient(135deg, var(--brand), #0d5e72);
+      color: white;
+    }
+
+    .voice-action:disabled,
+    .icon-btn:disabled,
+    .send:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .meta {
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      color: var(--muted);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    @keyframes rise {
+      from { transform: translateY(12px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(230, 98, 67, 0.42); }
+      70% { box-shadow: 0 0 0 12px rgba(230, 98, 67, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(230, 98, 67, 0); }
+    }
+
+    @keyframes wave {
+      0%, 100% { transform: scaleY(0.55); opacity: 0.5; }
+      50% { transform: scaleY(1.1); opacity: 1; }
+    }
+
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; min-height: calc(100vh - 32px); }
+      .message { max-width: 90%; }
+      .toolbar { flex-direction: column; align-items: stretch; }
+      .actions { width: 100%; }
+      .actions button { flex: 1; }
+      .composer-shell { align-items: stretch; }
+      form { flex-direction: column; align-items: stretch; }
+      .composer-tools { justify-content: flex-end; }
+      .recording-panel { flex-direction: column; align-items: stretch; }
+      .voice-actions { justify-content: flex-end; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div>
+        <div class="eyebrow">Local CPU Assistant</div>
+        <h1>SmileCare<br>Chat</h1>
+      </div>
+      <p>Stateless browser-to-backend chat. The browser carries session memory, while FastAPI and WebSocket endpoints remain server-stateless.</p>
+      <div class="stat">
+        <strong>Streaming</strong>
+        <span>Responses arrive incrementally over WebSocket events.</span>
+      </div>
+      <div class="stat">
+        <strong>Session ID</strong>
+        <span id="sessionLabel">Connecting…</span>
+      </div>
+      <div class="stat">
+        <strong>Profile ID</strong>
+        <span id="profileLabel">Connecting…</span>
+      </div>
+      <div class="stat">
+        <strong>Status</strong>
+        <span id="statusLabel">Opening socket…</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="toolbar">
+        <h2>Dental Clinic Conversational AI</h2>
+        <div class="actions">
+          <button id="voiceReplyBtn" class="secondary" type="button">Voice Replies: On</button>
+          <button id="resetBtn" class="secondary" type="button">Reset</button>
+          <button id="newChatBtn" type="button">New Session</button>
+        </div>
+      </div>
+
+      <section class="messages" id="messages"></section>
+
+      <div class="composer">
+        <div class="composer-shell" id="composerShell">
+          <form id="chatForm">
+            <textarea id="messageInput" placeholder="Ask about booking, cancelling, rescheduling, clinic hours, or services..." required></textarea>
+            <div class="composer-tools">
+              <button id="micBtn" class="icon-btn" type="button" title="Start voice input" aria-label="Start voice input">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 15.5a3.5 3.5 0 0 0 3.5-3.5V7.5a3.5 3.5 0 1 0-7 0V12a3.5 3.5 0 0 0 3.5 3.5Z" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M18 11.5a6 6 0 1 1-12 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                  <path d="M12 17.5v3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                </svg>
+              </button>
+              <button class="send" type="submit" title="Send message" aria-label="Send message">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 18V6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                  <path d="m6.75 11.25 5.25-5.25 5.25 5.25" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+          </form>
+          <div class="recording-panel" id="recordingPanel" aria-live="polite">
+            <div class="recording-state">
+              <div class="voice-pulse" aria-hidden="true"></div>
+              <div class="waveform" aria-hidden="true">
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+              <div class="voice-copy">
+                <strong id="voiceModeLabel">Listening</strong>
+                <span id="voiceModeHint">Speak naturally, then press End Voice.</span>
+              </div>
+            </div>
+            <div class="voice-actions">
+              <button id="cancelMicBtn" class="voice-action cancel" type="button">Cancel</button>
+              <button id="stopMicBtn" class="voice-action end" type="button" disabled>End Voice</button>
+            </div>
+          </div>
+        </div>
+        <div class="meta">
+          <span>Client-side session memory is attached to every WebSocket request.</span>
+          <span id="intentLabel">Intent: waiting</span>
+          <span id="contextLabel">Knowledge: waiting</span>
+          <span id="voiceLabel">Voice: idle</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const messagesEl = document.getElementById('messages');
+    const composerShell = document.getElementById('composerShell');
+    const inputEl = document.getElementById('messageInput');
+    const formEl = document.getElementById('chatForm');
+    const newChatBtn = document.getElementById('newChatBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const voiceReplyBtn = document.getElementById('voiceReplyBtn');
+    const micBtn = document.getElementById('micBtn');
+    const stopMicBtn = document.getElementById('stopMicBtn');
+    const cancelMicBtn = document.getElementById('cancelMicBtn');
+    const sessionLabel = document.getElementById('sessionLabel');
+    const profileLabel = document.getElementById('profileLabel');
+    const statusLabel = document.getElementById('statusLabel');
+    const intentLabel = document.getElementById('intentLabel');
+    const contextLabel = document.getElementById('contextLabel');
+    const voiceLabel = document.getElementById('voiceLabel');
+    const voiceModeLabel = document.getElementById('voiceModeLabel');
+    const voiceModeHint = document.getElementById('voiceModeHint');
+    const profileStorageKey = 'smilecare_profile_id';
+
+    let socket;
+    let currentSession = null;
+    let streamingBubble = null;
+    let mediaStream = null;
+    let audioContext = null;
+    let audioSource = null;
+    let processorNode = null;
+    let monitorGain = null;
+    let audioFlushTimer = null;
+    let pendingAudioChunks = [];
+    let activeAudioStreamId = null;
+    let isRecording = false;
+    let hasCapturedAudio = false;
+    let speechDetected = false;
+    let recentSpeechChunks = 0;
+    let voiceRepliesEnabled = true;
+    let activeAssistantAudio = null;
+    let activeAssistantAudioUrl = null;
+    let reconnectTimer = null;
+
+    function addMessage(role, text) {
+      const bubble = document.createElement('div');
+      bubble.className = `message ${role}`;
+      bubble.textContent = text;
+      messagesEl.appendChild(bubble);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return bubble;
+    }
+
+    function syncSession(session) {
+      const storedProfileId = window.localStorage.getItem(profileStorageKey);
+      if (storedProfileId) {
+        session.profile_id = storedProfileId;
+      } else if (session?.profile_id) {
+        window.localStorage.setItem(profileStorageKey, session.profile_id);
+      }
+      currentSession = session;
+      sessionLabel.textContent = session?.session_id || 'Unavailable';
+      profileLabel.textContent = session?.profile_id || 'Unavailable';
+    }
+
+    function setVoiceStatus(text) {
+      voiceLabel.textContent = text;
+    }
+
+    function ensureSocketConnection() {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        return true;
+      }
+      if (!socket || socket.readyState === WebSocket.CLOSED) {
+        connect();
+      }
+      return false;
+    }
+
+    function syncVoiceReplyButton() {
+      voiceReplyBtn.textContent = `Voice Replies: ${voiceRepliesEnabled ? 'On' : 'Off'}`;
+      voiceReplyBtn.classList.toggle('secondary', !voiceRepliesEnabled);
+    }
+
+    function base64ToUint8Array(value) {
+      const binary = atob(value);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    function stopAssistantAudio() {
+      if (activeAssistantAudio) {
+        activeAssistantAudio.pause();
+        activeAssistantAudio = null;
+      }
+      if (activeAssistantAudioUrl) {
+        URL.revokeObjectURL(activeAssistantAudioUrl);
+        activeAssistantAudioUrl = null;
+      }
+    }
+
+    async function playAssistantAudio(encodedAudio, mimeType = 'audio/wav') {
+      if (!voiceRepliesEnabled || !encodedAudio) {
+        return;
+      }
+
+      stopAssistantAudio();
+      const bytes = base64ToUint8Array(encodedAudio);
+      const blob = new Blob([bytes], { type: mimeType });
+      activeAssistantAudioUrl = URL.createObjectURL(blob);
+      activeAssistantAudio = new Audio(activeAssistantAudioUrl);
+      activeAssistantAudio.addEventListener('ended', () => {
+        stopAssistantAudio();
+        setVoiceStatus(`Voice: idle | replies ${voiceRepliesEnabled ? 'on' : 'off'}`);
+      }, { once: true });
+      activeAssistantAudio.addEventListener('error', () => {
+        stopAssistantAudio();
+        setVoiceStatus('Voice: playback error');
+      }, { once: true });
+      setVoiceStatus('Voice: playing assistant reply');
+      await activeAssistantAudio.play();
+    }
+
+    function setVoiceMode(recording, label = 'Listening', hint = 'Speak naturally, then press End Voice.') {
+      composerShell.classList.toggle('recording', recording);
+      voiceModeLabel.textContent = label;
+      voiceModeHint.textContent = hint;
+    }
+
+    function clearChat(seedMessage) {
+      stopAssistantAudio();
+      messagesEl.innerHTML = '';
+      addMessage('assistant', seedMessage);
+      intentLabel.textContent = 'Intent: waiting';
+      contextLabel.textContent = 'Knowledge: waiting';
+      setVoiceStatus(`Voice: idle | replies ${voiceRepliesEnabled ? 'on' : 'off'}`);
+      setVoiceMode(false);
+    }
+
+    function concatUint8Chunks(chunks) {
+      const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+      const combined = new Uint8Array(totalLength);
+      let offset = 0;
+      for (const chunk of chunks) {
+        combined.set(chunk, offset);
+        offset += chunk.length;
+      }
+      return combined;
+    }
+
+    function bytesToBase64(bytes) {
+      let binary = '';
+      const step = 0x8000;
+      for (let i = 0; i < bytes.length; i += step) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + step));
+      }
+      return btoa(binary);
+    }
+
+    function float32ToPcm16(float32Array) {
+      const output = new Uint8Array(float32Array.length * 2);
+      const view = new DataView(output.buffer);
+      for (let i = 0; i < float32Array.length; i += 1) {
+        const sample = Math.max(-1, Math.min(1, float32Array[i]));
+        view.setInt16(i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      }
+      return output;
+    }
+
+    function flushAudioChunk(isFinal = false) {
+      if (!socket || socket.readyState !== WebSocket.OPEN || !currentSession || !activeAudioStreamId) {
+        return;
+      }
+
+      if (!pendingAudioChunks.length) {
+        return;
+      }
+
+      const combined = concatUint8Chunks(pendingAudioChunks);
+      pendingAudioChunks = [];
+      socket.send(JSON.stringify({
+        audio: bytesToBase64(combined),
+        audio_format: 'pcm_s16le',
+        sample_rate: audioContext?.sampleRate || 16000,
+        channels: 1,
+        stream_id: activeAudioStreamId,
+        is_final: isFinal,
+        voice_reply: voiceRepliesEnabled,
+        session: currentSession,
+      }));
+    }
+
+    async function cleanupRecording() {
+      if (audioFlushTimer) {
+        clearInterval(audioFlushTimer);
+        audioFlushTimer = null;
+      }
+      if (processorNode) {
+        processorNode.disconnect();
+        processorNode.onaudioprocess = null;
+        processorNode = null;
+      }
+      if (audioSource) {
+        audioSource.disconnect();
+        audioSource = null;
+      }
+      if (monitorGain) {
+        monitorGain.disconnect();
+        monitorGain = null;
+      }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+        mediaStream = null;
+      }
+      if (audioContext) {
+        await audioContext.close();
+        audioContext = null;
+      }
+      activeAudioStreamId = null;
+      pendingAudioChunks = [];
+      hasCapturedAudio = false;
+      speechDetected = false;
+      recentSpeechChunks = 0;
+      micBtn.disabled = false;
+      cancelMicBtn.disabled = false;
+      stopMicBtn.disabled = true;
+      setVoiceMode(false);
+    }
+
+    async function startVoiceCapture() {
+      if (isRecording || !navigator.mediaDevices?.getUserMedia) {
+        setVoiceStatus('Voice: microphone unavailable');
+        return;
+      }
+      if (!socket || socket.readyState !== WebSocket.OPEN || !currentSession) {
+        setVoiceStatus('Voice: wait for connection');
+        return;
+      }
+
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      audioSource = audioContext.createMediaStreamSource(mediaStream);
+      processorNode = audioContext.createScriptProcessor(4096, 1, 1);
+      monitorGain = audioContext.createGain();
+      monitorGain.gain.value = 0;
+
+      activeAudioStreamId = `mic-${Date.now()}`;
+      pendingAudioChunks = [];
+      hasCapturedAudio = false;
+      speechDetected = false;
+      recentSpeechChunks = 0;
+      isRecording = true;
+      micBtn.disabled = true;
+      cancelMicBtn.disabled = false;
+      stopMicBtn.disabled = false;
+      setVoiceStatus('Voice: recording');
+      setVoiceMode(true, 'Listening', 'SmileCare is capturing your voice right now.');
+
+      processorNode.onaudioprocess = (event) => {
+        if (!isRecording) {
+          return;
+        }
+        const channelData = event.inputBuffer.getChannelData(0);
+        let energy = 0;
+        for (let i = 0; i < channelData.length; i += 1) {
+          energy += channelData[i] * channelData[i];
+        }
+        const rms = Math.sqrt(energy / Math.max(channelData.length, 1));
+        const isSpeechChunk = rms >= 0.018;
+
+        if (isSpeechChunk) {
+          speechDetected = true;
+          recentSpeechChunks = 4;
+        } else if (recentSpeechChunks > 0) {
+          recentSpeechChunks -= 1;
+        }
+
+        if (!speechDetected) {
+          return;
+        }
+
+        if (!isSpeechChunk && recentSpeechChunks <= 0) {
+          return;
+        }
+
+        pendingAudioChunks.push(float32ToPcm16(channelData));
+        hasCapturedAudio = true;
+      };
+
+      audioSource.connect(processorNode);
+      processorNode.connect(monitorGain);
+      monitorGain.connect(audioContext.destination);
+
+      audioFlushTimer = window.setInterval(() => {
+        flushAudioChunk(false);
+      }, 300);
+    }
+
+    async function stopVoiceCapture() {
+      if (!isRecording) {
+        return;
+      }
+      isRecording = false;
+      setVoiceStatus('Voice: processing');
+      cancelMicBtn.disabled = true;
+      stopMicBtn.disabled = true;
+      setVoiceMode(true, 'Processing voice', 'Finalizing your recording and sending it for transcription.');
+      if (!hasCapturedAudio) {
+        setVoiceStatus('Voice: no speech detected');
+        setVoiceMode(true, 'No speech detected', 'Try again and start speaking right after the listening panel appears.');
+        await cleanupRecording();
+        return;
+      }
+      if (pendingAudioChunks.length) {
+        flushAudioChunk(true);
+      } else if (hasCapturedAudio && socket?.readyState === WebSocket.OPEN && currentSession && activeAudioStreamId) {
+          socket.send(JSON.stringify({
+            stream_id: activeAudioStreamId,
+            is_final: true,
+            voice_reply: voiceRepliesEnabled,
+            session: currentSession,
+          }));
+      }
+      await cleanupRecording();
+    }
+
+    async function cancelVoiceCapture() {
+      if (!isRecording) {
+        return;
+      }
+      isRecording = false;
+      setVoiceStatus('Voice: cancelled');
+      await cleanupRecording();
+    }
+
+    function connect() {
+      if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+      const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+      socket = new WebSocket(`${protocol}://${window.location.host}/ws/chat`);
+
+      socket.addEventListener('open', () => {
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        statusLabel.textContent = 'Connected';
+        setVoiceStatus(`Voice: idle | replies ${voiceRepliesEnabled ? 'on' : 'off'}`);
+      });
+
+      socket.addEventListener('message', (event) => {
+        const payload = JSON.parse(event.data);
+
+        if (payload.type === 'session') {
+          syncSession(payload.session);
+          return;
+        }
+
+        if (payload.type === 'start') {
+          streamingBubble = addMessage('assistant', '');
+          intentLabel.textContent = `Intent: ${payload.intent}`;
+          if (payload.input_mode === 'audio') {
+            setVoiceStatus('Voice: assistant replying');
+            setVoiceMode(true, 'Assistant responding', 'Your voice message was transcribed successfully.');
+          }
+          return;
+        }
+
+        if (payload.type === 'context') {
+          const hits = (payload.context?.retrieval_hits || []).map((hit) => hit.source).slice(0, 3).join(', ') || 'none';
+          const tools = (payload.context?.tool_calls || []).map((tool) => tool.name).join(', ') || 'none';
+          contextLabel.textContent = `Knowledge: planner ${payload.context?.planning_ms ?? 0} ms | retrieval ${payload.context?.retrieval_ms ?? 0} ms | tools ${payload.context?.tool_ms ?? 0} ms | docs ${hits} | tools ${tools}`;
+          return;
+        }
+
+        if (payload.type === 'delta' && streamingBubble) {
+          streamingBubble.textContent += payload.content;
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+          return;
+        }
+
+        if (payload.type === 'end') {
+          if (streamingBubble && !streamingBubble.textContent.trim()) {
+            streamingBubble.textContent = payload.reply;
+          }
+          syncSession(payload.session);
+          intentLabel.textContent = `Intent: ${payload.intent}`;
+          streamingBubble = null;
+          if (payload.input_mode === 'audio') {
+            setVoiceStatus(`Voice: idle | replies ${voiceRepliesEnabled ? 'on' : 'off'}`);
+            setVoiceMode(false);
+          }
+          return;
+        }
+
+        if (payload.type === 'voice') {
+          if (!payload.available || !payload.audio) {
+            setVoiceStatus('Voice: TTS unavailable');
+            return;
+          }
+          playAssistantAudio(payload.audio, payload.mime_type).catch(() => {
+            setVoiceStatus('Voice: playback blocked');
+          });
+          return;
+        }
+
+        if (payload.type === 'audio_buffered') {
+          setVoiceStatus(`Voice: streaming ${Math.round(payload.buffered_bytes / 1024)} KB`);
+          setVoiceMode(true, 'Listening', `Captured ${Math.round(payload.buffered_bytes / 1024)} KB of audio so far.`);
+          return;
+        }
+
+        if (payload.type === 'transcript') {
+          addMessage('user', payload.text);
+          setVoiceStatus('Voice: transcript ready');
+          setVoiceMode(true, 'Transcript ready', payload.text);
+          return;
+        }
+
+        if (payload.type === 'reset') {
+          syncSession(payload.session);
+          clearChat('Session reset. How can I help you with dental scheduling today?');
+          return;
+        }
+
+        if (payload.type === 'error') {
+          setVoiceMode(false);
+          addMessage('assistant', `Error: ${payload.detail}`);
+        }
+      });
+
+      socket.addEventListener('close', () => {
+        statusLabel.textContent = 'Disconnected';
+        setVoiceStatus('Voice: disconnected');
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+        }
+        reconnectTimer = window.setTimeout(() => {
+          connect();
+        }, 1200);
+      });
+    }
+
+    formEl.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const message = inputEl.value.trim();
+      if (!message || !ensureSocketConnection() || !currentSession) {
+        return;
+      }
+      addMessage('user', message);
+      socket.send(JSON.stringify({ message, voice_reply: voiceRepliesEnabled, session: currentSession }));
+      inputEl.value = '';
+      inputEl.focus();
+    });
+
+    newChatBtn.addEventListener('click', () => {
+      if (ensureSocketConnection()) {
+        socket.send(JSON.stringify({ action: 'new_session', session: currentSession }));
+        clearChat('New session started. How can I help you with dental scheduling today?');
+      }
+    });
+
+    resetBtn.addEventListener('click', () => {
+      if (ensureSocketConnection() && currentSession) {
+        socket.send(JSON.stringify({ action: 'reset', session: currentSession }));
+      }
+    });
+
+    voiceReplyBtn.addEventListener('click', () => {
+      voiceRepliesEnabled = !voiceRepliesEnabled;
+      if (!voiceRepliesEnabled) {
+        stopAssistantAudio();
+      }
+      syncVoiceReplyButton();
+      setVoiceStatus(`Voice: idle | replies ${voiceRepliesEnabled ? 'on' : 'off'}`);
+    });
+
+    micBtn.addEventListener('click', async () => {
+      try {
+        await startVoiceCapture();
+      } catch (error) {
+        setVoiceStatus('Voice: microphone error');
+        addMessage('assistant', `Microphone error: ${error.message}`);
+        await cleanupRecording();
+      }
+    });
+
+    stopMicBtn.addEventListener('click', async () => {
+      await stopVoiceCapture();
+    });
+
+    cancelMicBtn.addEventListener('click', async () => {
+      await cancelVoiceCapture();
+    });
+
+    clearChat('Welcome to SmileCare Dental Clinic. I can help with booking, cancellation, rescheduling, clinic hours, and available services.');
+    syncVoiceReplyButton();
+    connect();
+  </script>
+</body>
+</html>

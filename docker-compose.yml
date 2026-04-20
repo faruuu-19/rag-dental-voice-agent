@@ -1,0 +1,14 @@
+services:
+  chatbot:
+    build: .
+    container_name: northstar-dental-assistant
+    ports:
+      - "8000:8000"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8000
+      LLM_MODEL_PATH: ${LLM_MODEL_PATH:-}
+      LLM_THREADS: ${LLM_THREADS:-4}
+      TOP_K: ${TOP_K:-4}
+    volumes:
+      - ./data:/app/data

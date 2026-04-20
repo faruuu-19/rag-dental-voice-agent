@@ -1,0 +1,1 @@
+"""Northstar Dental assistant package."""

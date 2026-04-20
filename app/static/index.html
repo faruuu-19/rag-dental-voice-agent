@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Northstar Dental Assistant</title>
+  <style>
+    :root {
+      --bg: #f4efe5;
+      --panel: rgba(255, 252, 246, 0.88);
+      --ink: #16313d;
+      --muted: #5f6f74;
+      --accent: #c86d3e;
+      --accent-soft: #efc7ad;
+      --border: rgba(22, 49, 61, 0.12);
+      --shadow: 0 18px 40px rgba(22, 49, 61, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Trebuchet MS", "Avenir Next", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(200, 109, 62, 0.18), transparent 28%),
+        radial-gradient(circle at bottom right, rgba(22, 49, 61, 0.14), transparent 34%),
+        linear-gradient(140deg, #f8f3ea 0%, #efe6d7 45%, #f2f5f2 100%);
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .shell {
+      width: min(980px, 100%);
+      min-height: 82vh;
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    .sidebar {
+      padding: 28px 24px;
+      background: linear-gradient(180deg, rgba(22, 49, 61, 0.96), rgba(29, 75, 88, 0.92));
+      color: #eef5f6;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .brand {
+      display: grid;
+      gap: 8px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.8rem;
+      line-height: 1;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .brand p,
+    .sidebar label,
+    .hint,
+    .meta {
+      color: rgba(238, 245, 246, 0.8);
+    }
+
+    .meta {
+      font-size: 0.9rem;
+      padding: 12px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .sidebar input {
+      width: 100%;
+      margin-top: 8px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font: inherit;
+    }
+
+    .main {
+      display: grid;
+      grid-template-rows: 1fr auto;
+      min-height: 82vh;
+    }
+
+    #messages {
+      padding: 28px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .msg {
+      max-width: 80%;
+      padding: 14px 16px;
+      border-radius: 18px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      animation: rise 180ms ease-out;
+    }
+
+    .msg.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #cf7140, #e4a67d);
+      color: #fff9f5;
+      border-bottom-right-radius: 6px;
+    }
+
+    .msg.assistant {
+      align-self: flex-start;
+      background: #fffaf3;
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 6px;
+    }
+
+    .context {
+      font-size: 0.86rem;
+      color: var(--muted);
+      padding: 0 28px 10px;
+    }
+
+    form {
+      padding: 18px 20px 22px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 62px;
+      max-height: 180px;
+      padding: 14px 16px;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      font: inherit;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.9);
+    }
+
+    button {
+      align-self: end;
+      padding: 14px 18px;
+      border: 0;
+      border-radius: 16px;
+      background: linear-gradient(135deg, var(--ink), #245164);
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .hint {
+      font-size: 0.88rem;
+      margin-top: auto;
+      line-height: 1.5;
+    }
+
+    @keyframes rise {
+      from { transform: translateY(8px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    @media (max-width: 860px) {
+      .shell { grid-template-columns: 1fr; }
+      .main { min-height: 60vh; }
+      .msg { max-width: 92%; }
+    }
+  </style>
+</head>
+<body>
+  <section class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span>Conversational AI Demo</span>
+        <h1>Northstar Dental</h1>
+        <p>RAG, CRM memory, and tool calls over a streaming WebSocket chat.</p>
+      </div>
+
+      <label>
+        Session ID
+        <input id="sessionId" value="demo-session" />
+      </label>
+
+      <label>
+        User ID
+        <input id="userId" value="demo-user" />
+      </label>
+
+      <div class="meta">
+        Try:
+        "My name is Sana and I prefer morning appointments."
+      </div>
+
+      <div class="meta">
+        Try:
+        "What does the clinic say about whitening aftercare?"
+      </div>
+
+      <div class="meta">
+        Try:
+        "Book a routine cleaning for 2026-05-06 10:30"
+      </div>
+
+      <p class="hint">This UI keeps the API contract simple: one WebSocket, streamed tokens, and lightweight context telemetry for retrieval and tool timing.</p>
+    </aside>
+
+    <main class="main">
+      <div id="messages"></div>
+      <div id="context" class="context"></div>
+      <form id="chatForm">
+        <textarea id="message" placeholder="Ask about clinic policies, appointments, prices, or your saved profile..." required></textarea>
+        <button type="submit">Send</button>
+      </form>
+    </main>
+  </section>
+
+  <script>
+    const messages = document.getElementById("messages");
+    const contextBar = document.getElementById("context");
+    const form = document.getElementById("chatForm");
+    const sessionId = document.getElementById("sessionId");
+    const userId = document.getElementById("userId");
+    const messageBox = document.getElementById("message");
+
+    let socket = null;
+    let currentAssistantNode = null;
+
+    function connect() {
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      socket = new WebSocket(`${protocol}://${window.location.host}/ws/chat`);
+
+      socket.onmessage = (event) => {
+        const payload = JSON.parse(event.data);
+        if (payload.event === "context") {
+          const hits = (payload.retrieval_hits || []).map((hit) => hit.source).join(", ") || "none";
+          const tools = (payload.tool_calls || []).map((tool) => tool.name).join(", ") || "none";
+          contextBar.textContent = `planner ${payload.planning_ms} ms | retrieval ${payload.retrieval_ms} ms | tools ${payload.tool_ms} ms | docs: ${hits} | tools: ${tools}`;
+          return;
+        }
+        if (payload.event === "token") {
+          if (!currentAssistantNode) {
+            currentAssistantNode = appendMessage("assistant", "");
+          }
+          currentAssistantNode.textContent += payload.text;
+          messages.scrollTop = messages.scrollHeight;
+          return;
+        }
+        if (payload.event === "done") {
+          currentAssistantNode = null;
+          return;
+        }
+        if (payload.event === "error") {
+          appendMessage("assistant", payload.message || "Something went wrong.");
+          currentAssistantNode = null;
+        }
+      };
+    }
+
+    function appendMessage(role, text) {
+      const node = document.createElement("div");
+      node.className = `msg ${role}`;
+      node.textContent = text;
+      messages.appendChild(node);
+      messages.scrollTop = messages.scrollHeight;
+      return node;
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        connect();
+        socket.addEventListener("open", sendCurrentMessage, { once: true });
+        return;
+      }
+      sendCurrentMessage();
+    });
+
+    function sendCurrentMessage() {
+      const text = messageBox.value.trim();
+      if (!text) return;
+      appendMessage("user", text);
+      socket.send(JSON.stringify({
+        type: "chat",
+        session_id: sessionId.value.trim() || "demo-session",
+        user_id: userId.value.trim() || "demo-user",
+        message: text
+      }));
+      messageBox.value = "";
+      contextBar.textContent = "Waiting for planner, retrieval, and tools...";
+    }
+
+    connect();
+  </script>
+</body>
+</html>
