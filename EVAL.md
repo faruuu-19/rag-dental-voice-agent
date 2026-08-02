@@ -28,7 +28,7 @@ re-derived or defended later.
 | Tool routing F1 | **97.3%** | `eval_routing.py` |
 | RAG gating accuracy | 100% (6/6) | `eval_routing.py` |
 | End-to-end functional smoke | **8/8** | `smoke.py` |
-| Unit tests | **26** (from 2) | `pytest tests` |
+| Tests (40 fast + 5 integration) | **45** (from 2) | `pytest tests` |
 
 ---
 
@@ -170,6 +170,50 @@ Worth more in an interview than any single metric.
    covered by `tests/test_catalog.py`. **Fixed.**
 4. **`Retriever.rebuild()` did not `mkdir` its index directory**, so a cold
    `POST /api/reindex` threw `FileNotFoundError` on a fresh clone. **Fixed.**
+5. **MCP degraded silently to a 503 stub.** Installing MCP SDK 2.x removed
+   `mcp.server.fastmcp`; the import in `app/tools/mcp_server.py` failed, a bare
+   `except` swapped in a dummy, and `/mcp` served
+   `{"error":"MCP package not installed"}` while every other test still passed.
+   Pinned to `<2.0.0` per requirements and added
+   `test_fastmcp_is_not_the_dummy_fallback`, verified to fail under a simulated
+   import failure. **Fixed.**
+6. **"Sum" matched inside "Summarise"**, routing ordinary questions to
+   `calculator_tool`. Same substring-matching family as bug 1; fixed with
+   word-boundary matching. **Fixed.**
+
+---
+
+## 5b. MCP — bidirectional, verified
+
+```bash
+pytest tests -q -m "not integration"   # 40 fast tests
+pytest tests -q                        # 45 including real MCP traffic
+```
+
+**Inbound** (`app/tools/mcp_server.py`): a `FastMCP` server mounted at `/mcp`
+exposing the 4 clinic tools. Verified by a real client handshake —
+`initialize` -> `list_tools` -> `call_tool` returning live SQLite data.
+
+**Outbound** (`app/services/mcp_client.py`): launches external MCP servers over
+stdio, discovers their tools, synthesises a Pydantic model from each advertised
+JSON schema, and adapts them into the same `RegisteredTool` the local
+orchestrator uses. Currently consumes the official `mcp-server-fetch`, giving
+the assistant the ability to answer from a pasted URL — something the local
+60-document corpus cannot do.
+
+| Test | Transport | What it proves |
+|---|---|---|
+| `test_fastmcp_is_not_the_dummy_fallback` | none (ms) | catches the 503-stub regression |
+| `test_local_tools_are_registered_on_the_mcp_server` | in-process | 4 tools registered |
+| `test_external_client_can_call_our_mcp_tools` | streamable HTTP | real handshake + tool calls |
+| `test_mcp_endpoint_does_not_serve_the_dummy_503` | raw HTTP | endpoint is live, not stubbed |
+| `test_external_fetch_server_is_discovered_and_adapted` | stdio | discovery + schema synthesis |
+| `test_external_fetch_tool_returns_page_content` | stdio + network | live external call |
+| `test_unreachable_server_is_skipped_not_fatal` | stdio | a dead dependency cannot block startup |
+
+**Caveat.** MCP is not on the chat critical path for the *local* tools — the
+conversation manager calls those services directly to avoid transport overhead.
+The `fetch` tool genuinely does traverse MCP on every call.
 
 ---
 
@@ -268,7 +312,8 @@ pip install -r requirements.txt
 python scripts/generate_sample_documents.py
 python scripts/build_index.py          # MUST run: a stale index silently breaks retrieval
 
-pytest tests -q                         # 26 tests
+pytest tests -q -m "not integration"     # 40 fast tests
+pytest tests -q                         # 45 including real MCP traffic
 python scripts/eval/eval_retrieval.py st
 python scripts/eval/eval_retrieval.py hashing
 python scripts/eval/eval_routing.py

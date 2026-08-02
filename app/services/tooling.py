@@ -27,6 +27,9 @@ class RegisteredTool:
     schema: type[BaseModel]
     handler: Callable[[BaseModel], Awaitable[Any]]
     cacheable: bool = False
+    # Remote tools (network, external MCP servers) need longer than the local
+    # default; None falls back to settings.tool_timeout_seconds.
+    timeout_seconds: float | None = None
 
 
 class ToolOrchestrator:
@@ -63,8 +66,9 @@ class ToolOrchestrator:
         except ValidationError as exc:
             return ToolExecution(name=call.name, arguments=call.arguments, ok=False, error=str(exc))
 
+        timeout = tool.timeout_seconds or self.settings.tool_timeout_seconds
         try:
-            result = await asyncio.wait_for(tool.handler(validated), timeout=self.settings.tool_timeout_seconds)
+            result = await asyncio.wait_for(tool.handler(validated), timeout=timeout)
         except Exception as exc:
             return ToolExecution(name=call.name, arguments=call.arguments, ok=False, error=str(exc))
 
@@ -79,6 +83,7 @@ def build_tool_orchestrator(
     calendar_service,
     catalog_service,
     calculator_service,
+    extra_tools: list[RegisteredTool] | None = None,
 ) -> ToolOrchestrator:
     async def handle_crm(arguments: CRMToolArguments) -> Any:
         if arguments.action == "get":
@@ -134,4 +139,6 @@ def build_tool_orchestrator(
             cacheable=True,
         ),
     ]
-    return ToolOrchestrator(settings=settings, tools=tools)
+    # Tools discovered from external MCP servers are appended here, so the
+    # planner and conversation manager treat local and remote tools alike.
+    return ToolOrchestrator(settings=settings, tools=tools + list(extra_tools or []))

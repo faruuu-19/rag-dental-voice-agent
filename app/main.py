@@ -15,6 +15,7 @@ from app.services.catalog import CatalogService
 from app.services.conversation import ConversationManager
 from app.services.crm import CRMService
 from app.services.llm import create_llm_engine
+from app.services.mcp_client import MCPToolClient
 from app.services.planner import ConversationPlanner
 from app.services.rag import Retriever
 from app.services.session_store import SessionStore
@@ -41,6 +42,11 @@ async def lifespan(app: FastAPI):
     await catalog_service.init()
     await retriever.ensure_index()
 
+    # Outbound MCP: launch external servers and adopt their tools. A server
+    # that will not start is skipped rather than blocking startup.
+    mcp_client = MCPToolClient(settings)
+    remote_tools = await mcp_client.start()
+
     llm_engine = create_llm_engine(settings)
     # LLM planning costs an extra provider call per turn; the heuristic router
     # handles the same routing offline. Opt in with USE_LLM_PLANNER=1.
@@ -51,6 +57,7 @@ async def lifespan(app: FastAPI):
         calendar_service=calendar_service,
         catalog_service=catalog_service,
         calculator_service=calculator_service,
+        extra_tools=remote_tools,
     )
     configure_mcp_services(
         crm_service=crm_service,
@@ -71,9 +78,13 @@ async def lifespan(app: FastAPI):
     app.state.retriever = retriever
     app.state.tool_orchestrator = tool_orchestrator
     app.state.crm_service = crm_service
+    app.state.mcp_client = mcp_client
 
-    async with mcp.session_manager.run():
-        yield
+    try:
+        async with mcp.session_manager.run():
+            yield
+    finally:
+        await mcp_client.aclose()
 
 
 app = FastAPI(title=get_settings().app_name, lifespan=lifespan)

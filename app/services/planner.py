@@ -22,6 +22,8 @@ EMAIL_RE = re.compile(r"([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})", re.IGNORECASE)
 TIME_PREF_RE = re.compile(r"(?:prefer|preferred|best time is)\s+([a-z0-9: \-]+)", re.IGNORECASE)
 DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)")
 CALCULATOR_RE = re.compile(r"^[\d\s\+\-\*\/\(\)\.\^%]+$")
+URL_RE = re.compile(r"https?://[^\s<>\"')\]]+", re.IGNORECASE)
+CALC_KEYWORD_RE = re.compile(r"\b(calculate|sum|multiply|divide|minus|plus)\b", re.IGNORECASE)
 
 
 class HeuristicPlanner:
@@ -66,7 +68,9 @@ class HeuristicPlanner:
                     )
                 )
 
-        if CALCULATOR_RE.match(message.strip()) or any(keyword in lowered for keyword in {"calculate", "sum", "multiply", "divide"}):
+        # Word boundaries matter here: a plain substring test fires "sum" inside
+        # "summarise" and routes ordinary questions to the calculator.
+        if CALCULATOR_RE.match(message.strip()) or CALC_KEYWORD_RE.search(message):
             expression = message
             if "calculate" in lowered:
                 expression = message.lower().split("calculate", 1)[1].strip()
@@ -78,6 +82,17 @@ class HeuristicPlanner:
                 ToolCall(
                     name="catalog_tool",
                     arguments=CatalogToolArguments(query=query, limit=5).model_dump(),
+                )
+            )
+
+        # A pasted link is outside the document set, so hand it to the external
+        # MCP fetch server rather than answering from the local corpus.
+        url_match = URL_RE.search(message)
+        if url_match:
+            calls.append(
+                ToolCall(
+                    name="fetch",
+                    arguments={"url": url_match.group(0).rstrip(".,;"), "max_length": 2000},
                 )
             )
 

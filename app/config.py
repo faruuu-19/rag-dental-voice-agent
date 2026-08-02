@@ -56,6 +56,11 @@ class Settings:
     chunk_size_words: int = 180
     chunk_overlap_words: int = 30
 
+    # External MCP servers this app consumes as tools (comma-separated names
+    # from mcp_client.BUILTIN_SERVERS). Empty disables outbound MCP entirely.
+    mcp_client_servers: str = "fetch"
+    mcp_client_timeout_seconds: float = 30.0
+
     llm_provider: str = "auto"          # auto | ollama | gemini | llamacpp
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:1.5b"
@@ -109,6 +114,8 @@ class Settings:
             ),
             chunk_size_words=_env_int("CHUNK_SIZE_WORDS", cls.chunk_size_words),
             chunk_overlap_words=_env_int("CHUNK_OVERLAP_WORDS", cls.chunk_overlap_words),
+            mcp_client_servers=_env("MCP_CLIENT_SERVERS", cls.mcp_client_servers),
+            mcp_client_timeout_seconds=_env_float("MCP_CLIENT_TIMEOUT_SECONDS", cls.mcp_client_timeout_seconds),
             llm_provider=_env("LLM_PROVIDER", cls.llm_provider),
             ollama_base_url=_env("OLLAMA_BASE_URL", cls.ollama_base_url),
             ollama_model=_env("OLLAMA_MODEL", cls.ollama_model),
