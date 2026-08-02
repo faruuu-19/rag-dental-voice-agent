@@ -1,4 +1,5 @@
 .venv/
+data/index_eval_*/
 __pycache__/
 *.pyc
 .env

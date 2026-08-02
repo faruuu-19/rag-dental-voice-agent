@@ -56,6 +56,16 @@ class Settings:
     chunk_size_words: int = 180
     chunk_overlap_words: int = 30
 
+    llm_provider: str = "auto"          # auto | ollama | gemini | llamacpp
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5:1.5b"
+    ollama_timeout_seconds: float = 120.0
+
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.6-flash"
+    gemini_thinking_level: str = "MINIMAL"
+    use_llm_planner: bool = False
+
     llm_model_path: str | None = None
     llm_context_size: int = 4096
     llm_max_tokens: int = 320
@@ -68,10 +78,12 @@ class Settings:
     websocket_heartbeat_seconds: int = 20
 
     system_prompt: str = (
-        "You are the Northstar Dental clinic assistant. Use retrieved knowledge snippets and tool results "
-        "when available. Do not invent facts. If a tool result or document is missing the answer, say what "
-        "is missing and ask a focused follow-up. Cite knowledge-base evidence in the form [source:filename]. "
-        "Keep replies concise and helpful."
+        "You are the Northstar Dental clinic assistant. Answer ONLY from the retrieved context and tool "
+        "results supplied in this turn. Answer the CURRENT user message only; earlier conversation is "
+        "background, not the question. You MUST tag every factual sentence with [source:FILENAME] copied "
+        "exactly from the context header. Never invent facts or add details that are not in the context. "
+        "If the context does not contain the answer, say what is missing and ask one focused follow-up. "
+        "Keep replies under three sentences."
     )
 
     @classmethod
@@ -97,6 +109,14 @@ class Settings:
             ),
             chunk_size_words=_env_int("CHUNK_SIZE_WORDS", cls.chunk_size_words),
             chunk_overlap_words=_env_int("CHUNK_OVERLAP_WORDS", cls.chunk_overlap_words),
+            llm_provider=_env("LLM_PROVIDER", cls.llm_provider),
+            ollama_base_url=_env("OLLAMA_BASE_URL", cls.ollama_base_url),
+            ollama_model=_env("OLLAMA_MODEL", cls.ollama_model),
+            ollama_timeout_seconds=_env_float("OLLAMA_TIMEOUT_SECONDS", cls.ollama_timeout_seconds),
+            gemini_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or None,
+            gemini_model=_env("GEMINI_MODEL", cls.gemini_model),
+            gemini_thinking_level=_env("GEMINI_THINKING_LEVEL", cls.gemini_thinking_level),
+            use_llm_planner=_env("USE_LLM_PLANNER", "0").strip().lower() in {"1", "true", "yes"},
             llm_model_path=os.getenv("LLM_MODEL_PATH") or None,
             llm_context_size=_env_int("LLM_CONTEXT_SIZE", cls.llm_context_size),
             llm_max_tokens=_env_int("LLM_MAX_TOKENS", cls.llm_max_tokens),

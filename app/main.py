@@ -42,7 +42,9 @@ async def lifespan(app: FastAPI):
     await retriever.ensure_index()
 
     llm_engine = create_llm_engine(settings)
-    planner = ConversationPlanner(llm_engine=llm_engine)
+    # LLM planning costs an extra provider call per turn; the heuristic router
+    # handles the same routing offline. Opt in with USE_LLM_PLANNER=1.
+    planner = ConversationPlanner(llm_engine=llm_engine if settings.use_llm_planner else None)
     tool_orchestrator = build_tool_orchestrator(
         settings=settings,
         crm_service=crm_service,

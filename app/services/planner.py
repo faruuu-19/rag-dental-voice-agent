@@ -6,7 +6,17 @@ import re
 from app.schemas import ActionPlan, CRMToolArguments, CalendarToolArguments, CatalogToolArguments, CustomerProfile, ToolCall, ToolDefinition
 
 
-NAME_RE = re.compile(r"(?:my name is|i am|i'm)\s+([a-z][a-z\s'-]{1,40})", re.IGNORECASE)
+# Only treat capitalised words as a name, and never these common false hits
+# ("I'm back", "I'm anxious", "I'm late"), which used to overwrite the profile
+# and — via requires_rag — silently disable retrieval for the turn.
+NAME_RE = re.compile(
+    r"(?i:my name is|i am|i'm)\s+((?:[A-Z][a-z'-]+)(?:\s+[A-Z][a-z'-]+){0,3})\b"
+)
+NAME_STOPWORDS = {
+    "back", "here", "late", "early", "anxious", "nervous", "scared", "sorry",
+    "new", "done", "ready", "ok", "okay", "fine", "sure", "not", "still",
+    "looking", "trying", "wondering", "calling", "interested", "coming",
+}
 PHONE_RE = re.compile(r"(\+?\d[\d\s-]{7,}\d)")
 EMAIL_RE = re.compile(r"([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})", re.IGNORECASE)
 TIME_PREF_RE = re.compile(r"(?:prefer|preferred|best time is)\s+([a-z0-9: \-]+)", re.IGNORECASE)
@@ -27,8 +37,10 @@ class HeuristicPlanner:
         time_match = TIME_PREF_RE.search(message)
 
         if name_match:
-            crm_args["full_name"] = " ".join(part.capitalize() for part in name_match.group(1).split())
-            should_upsert = True
+            candidate = " ".join(part.capitalize() for part in name_match.group(1).split())
+            if candidate.split()[0].lower() not in NAME_STOPWORDS:
+                crm_args["full_name"] = candidate
+                should_upsert = True
         if email_match:
             crm_args["email"] = email_match.group(1)
             should_upsert = True

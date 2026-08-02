@@ -67,6 +67,7 @@ class ConversationManager:
             "tool_results": [result.model_dump(mode="json") for result in tool_results],
         }
 
+        final_text = ""
         if self.llm is not None:
             prompt = self._build_prompt(
                 message=request.message,
@@ -75,11 +76,18 @@ class ConversationManager:
                 retrieval_hits=retrieval_hits,
                 tool_results=tool_results,
             )
-            final_text = ""
-            async for token in self.llm.stream(prompt):
-                final_text += token
-                yield {"event": "token", "text": token}
-        else:
+            try:
+                async for token in self.llm.stream(prompt):
+                    final_text += token
+                    yield {"event": "token", "text": token}
+            except Exception as exc:
+                # Provider quota/outage must not kill the turn: fall back to the
+                # extractive responder over the same retrieved context.
+                if not final_text:
+                    yield {"event": "degraded", "reason": type(exc).__name__, "detail": str(exc)[:200]}
+                    final_text = ""
+
+        if not final_text:
             final_text = self._build_fallback_answer(
                 query=request.message,
                 profile=profile,
@@ -88,6 +96,8 @@ class ConversationManager:
             )
             async for token in self._stream_words(final_text):
                 yield {"event": "token", "text": token}
+
+        final_text = _normalize_citations(final_text, retrieval_hits)
 
         await self.sessions.append(request.session_id, ChatTurn(role="assistant", content=final_text))
         await self.crm.log_interaction(request.user_id, "assistant", final_text)
@@ -101,24 +111,60 @@ class ConversationManager:
         retrieval_hits: list[RetrievalHit],
         tool_results: list[ToolExecution],
     ) -> list[dict[str, str]]:
-        profile_text = json.dumps(profile.model_dump(mode="json"), ensure_ascii=True) if profile else "null"
-        history_text = "\n".join(f"{turn.role}: {turn.content}" for turn in history[-self.settings.history_turns :])
-        retrieval_text = "\n\n".join(
-            f"[source:{hit.source}] {hit.title}\n{hit.text}" for hit in retrieval_hits[: self.settings.top_k]
-        )
-        tool_text = json.dumps([result.model_dump(mode="json") for result in tool_results], ensure_ascii=True, default=str)
+        hits = retrieval_hits[: self.settings.top_k]
+        sections: list[str] = []
+
+        # Context first, instructions last: small instruct models weight the
+        # tail of the prompt most heavily, so the format rules go next to the
+        # question rather than buried above a wall of retrieved text.
+        if hits:
+            documents = "\n\n".join(f"[source:{hit.source}]\n{hit.text}" for hit in hits)
+            sections.append(f"CONTEXT DOCUMENTS\n{documents}")
+
+        if tool_results:
+            tool_text = json.dumps(
+                [result.model_dump(mode="json") for result in tool_results],
+                ensure_ascii=True,
+                default=str,
+            )
+            sections.append(f"TOOL RESULTS\n{tool_text}")
+
+        if profile and (profile.full_name or profile.preferred_time):
+            known = {k: v for k, v in profile.model_dump(mode="json").items() if v}
+            sections.append(f"KNOWN CUSTOMER\n{json.dumps(known, ensure_ascii=True, default=str)}")
+
+        prior = [turn for turn in history[-self.settings.history_turns :] if turn.content.strip()][:-1]
+        if prior:
+            history_text = "\n".join(f"{turn.role}: {turn.content}" for turn in prior[-4:])
+            sections.append(f"EARLIER CONVERSATION (background only)\n{history_text}")
+
+        if hits:
+            tag_list = ", ".join(f"[source:{hit.source}]" for hit in hits)
+            rules = (
+                "RULES\n"
+                "1. Answer only from CONTEXT DOCUMENTS and TOOL RESULTS above.\n"
+                "2. End every sentence with the tag of the document it came from.\n"
+                f"3. Copy tags exactly. The only valid tags are: {tag_list}\n"
+                "4. If the answer is not in the context, say so and ask one follow-up.\n"
+                "5. Answer in at most three sentences.\n\n"
+                "EXAMPLE\n"
+                f"Q: What are the office hours?\n"
+                f"A: The clinic is open weekdays from 8am to 5pm. {tag_list.split(', ')[0]}"
+            )
+        else:
+            rules = (
+                "RULES\n"
+                "1. Answer only from TOOL RESULTS above, if present.\n"
+                "2. Do not invent clinic facts, prices, or policies.\n"
+                "3. If you cannot answer, say what is missing and ask one follow-up.\n"
+                "4. Answer in at most three sentences."
+            )
+        sections.append(rules)
+        sections.append(f"QUESTION: {message}\n\nANSWER (remember the [source:...] tag on each sentence):")
+
         return [
             {"role": "system", "content": self.settings.system_prompt},
-            {
-                "role": "user",
-                "content": (
-                    f"Known customer profile: {profile_text}\n\n"
-                    f"Recent conversation:\n{history_text}\n\n"
-                    f"Retrieved context:\n{retrieval_text or 'No retrieved context.'}\n\n"
-                    f"Tool results:\n{tool_text}\n\n"
-                    f"Current user message: {message}"
-                ),
-            },
+            {"role": "user", "content": "\n\n".join(sections)},
         ]
 
     def _build_fallback_answer(
@@ -182,6 +228,37 @@ class ConversationManager:
         for word in text.split():
             await asyncio.sleep(0)
             yield f"{word} "
+
+
+_CITATION_RE = re.compile(r"\[\s*source\s*:\s*([^\]]+?)\s*\]", re.IGNORECASE)
+
+
+def _normalize_citations(text: str, hits: list[RetrievalHit]) -> str:
+    """Canonicalise citation tags and drop ones that were not retrieved.
+
+    Small instruct models vary the casing ("[Source:x]") and occasionally cite a
+    filename that was never in the context. Normalising keeps valid attributions
+    and removes fabricated ones rather than letting either reach the user.
+    """
+    if not text:
+        return text
+
+    allowed = {hit.source.lower(): hit.source for hit in hits}
+    tool_names = {"crm_tool", "calendar_tool", "catalog_tool", "calculator_tool"}
+
+    def replace(match: re.Match[str]) -> str:
+        raw = match.group(1).strip()
+        key = raw.lower()
+        if key in allowed:
+            return f"[source:{allowed[key]}]"
+        if f"{key}.md" in allowed:
+            return f"[source:{allowed[f'{key}.md']}]"
+        if key in tool_names:
+            return f"[source:{key}]"
+        return ""
+
+    cleaned = _CITATION_RE.sub(replace, text)
+    return re.sub(r"[ \t]{2,}", " ", cleaned).strip()
 
 
 def _extractive_answer(query: str, hits: list[RetrievalHit]) -> str:

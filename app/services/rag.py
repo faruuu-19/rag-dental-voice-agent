@@ -72,6 +72,9 @@ class Retriever:
         return await self.rebuild()
 
     async def rebuild(self) -> int:
+        # POST /api/reindex can be the first thing that touches this directory,
+        # so it may not exist yet.
+        self.settings.index_dir.mkdir(parents=True, exist_ok=True)
         chunks = await asyncio.to_thread(self._collect_chunks)
         if not chunks:
             self._embeddings = np.zeros((0, self.embedder.dimension), dtype=np.float32)
