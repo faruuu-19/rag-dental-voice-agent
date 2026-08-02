@@ -1,185 +1,202 @@
 # Northstar Dental RAG Assistant
 
-Replace this line with your group members before submission.
+> **TODO before submission:** replace this line with your group members.
+
+A conversational assistant for a dental clinic that answers grounded questions
+from a document corpus and executes real actions through callable tools. It runs
+fully offline against a local model, or against a hosted API, and degrades to a
+no-model extractive responder rather than failing a turn.
+
+Measured results — retrieval recall, citation coverage, tool routing, latency —
+are in **[EVAL.md](EVAL.md)**, with the command that produced each number.
 
 ## Business Use Case
 
-This project implements a conversational assistant for a dental clinic. The assistant combines a local CPU-friendly chat stack with retrieval-augmented generation and callable tools so it can answer grounded clinic questions, remember returning users, look up treatments and prices, and book or list appointments. The same backend can be used for text chat in the browser or extended to a voice front end from the previous assignment.
+Most patient questions are document-heavy: cancellations, insurance, aftercare,
+hours, records, whitening rules, treatment expectations. RAG answers those from
+clinic policy rather than from model priors, and cites the source file so staff
+can audit any reply.
 
-RAG adds value because most patient questions are policy-heavy and document-heavy: cancellations, insurance, aftercare, hours, records, whitening rules, and treatment expectations. Tools add value because some tasks should not be answered from prose alone. Customer details belong in CRM memory, appointment actions belong in a calendar tool, price discovery belongs in a structured catalog, and arithmetic belongs in a calculator.
+Tools cover what prose cannot. Customer details belong in CRM memory,
+appointment actions in a calendar, price discovery in a structured catalog,
+arithmetic in a calculator, and anything outside the corpus in an external fetch
+tool reached over MCP.
 
-## Architecture Diagram
+## Architecture
 
 ![Architecture](docs/architecture.svg)
 
-The system keeps the original production-style split: a lightweight web client talks to a FastAPI backend over WebSocket, and the backend streams tokens back as they are generated. The conversation manager sits in the middle and decides whether the turn needs retrieval, tool execution, or both. RAG uses a local embedding pipeline plus a saved NumPy vector index. The tool layer is exposed as an MCP server mounted inside the same FastAPI process, while the low-latency conversation path uses the same service functions directly to avoid unnecessary round trips.
+A lightweight web client talks to FastAPI over WebSocket; the backend streams
+tokens as they are generated. The conversation manager decides per turn whether
+the request needs retrieval, tools, or both.
 
-Main components:
+| Component | Responsibility |
+|---|---|
+| `app/main.py` | FastAPI app, WebSocket endpoint, REST helpers, lifespan wiring |
+| `app/services/conversation.py` | Turn orchestration, prompt assembly, citation normalization |
+| `app/services/rag.py` | Chunking, embeddings, index rebuild, top-k retrieval |
+| `app/services/planner.py` | LLM JSON action planner + deterministic heuristic router |
+| `app/services/tooling.py` | Tool registry, schema validation, timeouts, TTL cache |
+| `app/services/llm.py` | Ollama / Gemini / llama.cpp engines behind one interface |
+| `app/services/mcp_client.py` | **Outbound MCP** — consumes external servers as tools |
+| `app/tools/mcp_server.py` | **Inbound MCP** — exposes local tools to external clients |
+| `app/services/{crm,calendar,catalog,calculator}.py` | Local tool implementations |
 
-- `app/main.py`: FastAPI app, WebSocket endpoint, REST helpers, app startup.
-- `app/services/conversation.py`: conversation manager and streaming orchestration.
-- `app/services/rag.py`: document chunking, embeddings, index rebuild, top-k retrieval.
-- `app/services/tooling.py`: tool registry, schema validation, timeout handling, caching.
-- `app/tools/mcp_server.py`: streamable HTTP MCP exposure for the same tool suite.
-- `app/services/crm.py`, `calendar.py`, `catalog.py`, `calculator.py`: local tool implementations.
+### Bidirectional MCP
+
+The project is both an MCP server and an MCP client.
+
+**Inbound** — a `FastMCP` server mounted at `/mcp` exposes the four clinic tools
+so an external agent (Claude Desktop, an IDE, another service) can discover and
+call them.
+
+**Outbound** — `MCPToolClient` launches external MCP servers over stdio,
+discovers their tools, synthesises a Pydantic model from each advertised JSON
+schema, and adapts them into the same `RegisteredTool` the local orchestrator
+uses. The planner cannot tell a local tool from a remote one.
+
+The bundled outbound server is the official `mcp-server-fetch`, which lets the
+assistant answer from a pasted URL — something the local corpus cannot do:
+
+```
+You: Summarise this page for me: https://example.com
+     tool_calls: ['fetch']
+Bot: The retrieved page states that the example domain is intended for use in
+     documentation examples without requiring prior permission.
+```
+
+Note that the four *local* tools are called directly by the conversation
+manager rather than over MCP — the transport would add a round trip for no
+benefit when both sides are in-process. The `fetch` tool genuinely traverses
+MCP on every call.
 
 ## Model Selection
 
-The backend is designed for a local `llama.cpp` model loaded through `llama-cpp-python`. Set `LLM_MODEL_PATH` to a GGUF chat model from your previous assignment, for example a 3B to 8B instruct model quantized for CPU. Recommended profile:
+`LLM_PROVIDER` selects the generation backend. `auto` prefers local, then
+hosted, then offline GGUF, then no model at all.
 
-- Quantized LLM: a 4-bit instruct GGUF that already performed well in Assignment 1.
-- Runtime: `llama-cpp-python` with `n_gpu_layers=0` for CPU-only execution.
-- Context window: `4096`.
-- Fallback mode: if no model path is provided, the app still runs with an extractive responder so the rest of the RAG and tooling stack can be demonstrated and benchmarked.
+| Provider | Setting | Notes |
+|---|---|---|
+| **Ollama** (default) | `LLM_PROVIDER=ollama` | Local, no API key, no quota. Tested with `qwen2.5:1.5b` |
+| **Gemini** | `LLM_PROVIDER=gemini` | Needs `GEMINI_API_KEY`. Faster and stronger; free tier is ~20 requests |
+| **llama.cpp** | `LLM_PROVIDER=llamacpp` | Needs `LLM_MODEL_PATH` pointing at a GGUF file |
+| **Extractive** | automatic | No model required; used when every backend is unavailable |
 
-Fill in these report fields after running on your machine:
+Measured per-turn latency (CPU-only, no GPU):
 
-- Tokens per second: `TODO`
-- Peak memory usage: `TODO`
-- Model file used: `TODO`
+| Backend | Time to first token | Full turn |
+|---|---|---|
+| Ollama `qwen2.5:1.5b` | ~2.6 s | 25–50 s |
+| Gemini `gemini-3.6-flash` | ~1.1 s | 3–12 s |
+
+Two provider-specific notes worth knowing:
+
+- `gemini-2.5-flash` is retired for new API keys. Enumerate `client.models.list()`
+  rather than hardcoding a model name.
+- Gemini 3.x bills reasoning tokens against `max_output_tokens`. An unbounded
+  thinking budget truncates replies to a single word, which is why
+  `GEMINI_THINKING_LEVEL=MINIMAL` is the default here.
 
 ## Document Collection
 
-The repository includes a synthetic but domain-specific corpus of 60 markdown documents generated by `scripts/generate_sample_documents.py`. The collection covers:
+60 synthetic markdown documents generated by `scripts/generate_sample_documents.py`,
+covering services, policies, insurance, aftercare, FAQs, and office operations.
 
-- service descriptions
-- policies
-- insurance explanations
-- aftercare instructions
-- FAQs
-- office operations
+| Setting | Value |
+|---|---|
+| Documents / chunks | 60 / 60 |
+| Chunking | 180 words, 30-word overlap |
+| Embedding model | `sentence-transformers/all-MiniLM-L6-v2` (384-dim) |
+| Fallback embedding | Hashed bag-of-words when the library is unavailable |
+| Vector store | Local NumPy matrix + JSON metadata |
+| Similarity | Cosine on normalised embeddings |
+| Retrieval | top-4 |
 
-RAG pipeline details:
+**Retrieval quality: 90% recall@4, MRR 0.79** across a 60-question evaluation
+set — see [EVAL.md §1](EVAL.md).
 
-- Document count: `60`
-- File types: markdown
-- Chunking: word-based chunks of `180` words with `30` words overlap
-- Embedding model: `sentence-transformers/all-MiniLM-L6-v2`
-- Fallback embedding mode: hashed bag-of-words when the embedding dependency is unavailable
-- Vector store: local saved NumPy matrix plus JSON metadata
-- Similarity metric: cosine-style dot product on normalized embeddings
-- Retrieval parameter: top-`4`
+> The saved index and the query encoder must come from the same embedder. A
+> stale index silently returns near-random documents. Always run
+> `python scripts/build_index.py` after changing the embedding model.
 
-To regenerate or update the corpus:
+## Tools
 
-```bash
-python scripts/generate_sample_documents.py
-python scripts/build_index.py
-```
+Each tool has a name, description, and Pydantic-derived JSON schema, with
+execution timeouts and TTL caching on read-only calls. Tool calls within a turn
+run concurrently via `asyncio.gather`.
 
-## Tools Description
-
-The assistant exposes four tool categories. Each one has a name, description, and Pydantic-derived JSON schema.
-
-### 1. CRM Tool
-
-- Tool name: `crm_tool`
-- Purpose: store and retrieve remembered user details across sessions
-- Actions: `get`, `upsert`, `note`
-- Example invocation:
+| Tool | Purpose | Where it runs |
+|---|---|---|
+| `crm_tool` | Store/retrieve remembered customer details (`get`, `upsert`, `note`) | Local SQLite |
+| `calendar_tool` | Book or list appointments (`book`, `list`) | Local SQLite |
+| `catalog_tool` | Search treatment names, prices, durations | Local SQLite |
+| `calculator_tool` | Evaluate arithmetic safely (AST-based, no `eval`) | In-process |
+| `fetch` | Fetch and extract a web page | **External MCP server** |
 
 ```json
-{
-  "name": "crm_tool",
-  "arguments": {
-    "action": "upsert",
-    "user_id": "demo-user",
-    "full_name": "Sana Malik",
-    "preferred_time": "morning"
-  }
-}
+{"name": "catalog_tool", "arguments": {"query": "root canal price", "limit": 3}}
+{"name": "calendar_tool", "arguments": {"action": "book", "user_id": "demo-user",
+ "service_name": "Routine cleaning", "appointment_date": "2026-05-06 10:30"}}
+{"name": "fetch", "arguments": {"url": "https://example.com", "max_length": 2000}}
 ```
 
-### 2. Calendar Tool
+**Routing accuracy: 21/22 labelled queries (97% F1)** using the deterministic
+heuristic router, with no LLM call at inference time — see [EVAL.md §3](EVAL.md).
+The LLM `JsonPlanner` is available via `USE_LLM_PLANNER=1` but off by default,
+since it costs an extra model call per turn to do routing the heuristic already
+handles.
 
-- Tool name: `calendar_tool`
-- Purpose: book or list local appointments
-- Actions: `book`, `list`
-- Example invocation:
+## Grounding and Citations
 
-```json
-{
-  "name": "calendar_tool",
-  "arguments": {
-    "action": "book",
-    "user_id": "demo-user",
-    "service_name": "Routine cleaning",
-    "appointment_date": "2026-05-06 10:30"
-  }
-}
-```
+Every factual sentence is tagged `[source:filename]`. Getting a 1.5B local model
+to comply took three things, none of them a model upgrade:
 
-### 3. Catalog Tool
+1. **Prompt ordering** — retrieved context first, rules and question last. Small
+   instruct models weight the prompt tail most heavily.
+2. **Explicit tag enumeration** — the prompt lists the valid tags for that turn,
+   turning a format instruction into a copy task.
+3. **Output normalization** — `_normalize_citations` canonicalises casing,
+   restores a missing `.md`, and **deletes tags for documents that were never
+   retrieved**, so citation coverage cannot rise by inventing sources.
 
-- Tool name: `catalog_tool`
-- Purpose: search local treatment names, prices, durations, and summaries
-- Example invocation:
-
-```json
-{
-  "name": "catalog_tool",
-  "arguments": {
-    "query": "root canal price",
-    "limit": 3
-  }
-}
-```
-
-### 4. Calculator Tool
-
-- Tool name: `calculator_tool`
-- Purpose: evaluate arithmetic expressions safely
-- Example invocation:
-
-```json
-{
-  "name": "calculator_tool",
-  "arguments": {
-    "expression": "(450 + 120) * 0.8"
-  }
-}
-```
+**Result: 0% → 100% of answers carry a citation, 83% matching the exact gold
+document** — see [EVAL.md §2](EVAL.md).
 
 ## Real-Time Optimisation
 
-The real-time strategy is intentionally simple and low-latency:
+- WebSocket token streaming end-to-end.
+- Retrieval against an in-memory embedding matrix; sub-80 ms p95.
+- Tool calls dispatched concurrently with `asyncio.gather`.
+- TTL cache on read-only tools; in-process query-embedding cache
+  (72 ms → 0.18 ms on repeats).
+- History trimmed and retrieved chunks truncated before prompt assembly.
+- Provider failures degrade to the extractive responder instead of dropping the
+  turn.
 
-- WebSocket token streaming is preserved end-to-end.
-- RAG retrieval happens before generation and uses an in-memory loaded embedding matrix.
-- Tool calls run asynchronously with `asyncio.gather`.
-- Read-only tools use a TTL cache.
-- Query embeddings are cached in-process.
-- The conversation manager trims history to the most recent turns and truncates retrieved chunks before prompt assembly.
-- The MCP server is mounted in-process, but the chat path uses direct service calls to avoid transport overhead during the live chat demo.
+## Setup
 
-Benchmarking script:
-
-```bash
-python scripts/benchmark.py
-```
-
-Sample fallback-mode benchmark from this workspace:
-
-- Retrieval latency: `2.13 ms` from `python scripts/benchmark.py`
-- Tool latency: `5.11 ms` from `python scripts/benchmark.py`
-- End-to-end response time for a typical grounded answer: `57.52 ms` from `python scripts/benchmark.py`
-- Concurrent users tested: `TODO`
-
-## Setup Instructions
-
-### Local Python
+### Local
 
 ```bash
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 copy .env.example .env
+
 python scripts/generate_sample_documents.py
-python scripts/build_index.py
+python scripts/build_index.py          # required; a stale index breaks retrieval
+
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Set `LLM_MODEL_PATH` in `.env` if you want true local generation instead of the fallback extractive responder.
+For local generation, install [Ollama](https://ollama.com) and pull a model:
+
+```bash
+ollama pull qwen2.5:1.5b
+```
+
+Without Ollama the app falls back to Gemini (if `GEMINI_API_KEY` is set), then
+llama.cpp (if `LLM_MODEL_PATH` is set), then the extractive responder.
 
 ### Docker
 
@@ -187,51 +204,59 @@ Set `LLM_MODEL_PATH` in `.env` if you want true local generation instead of the 
 docker compose up --build
 ```
 
-This starts the backend on `http://localhost:8000`, generates the 60 demo documents, rebuilds the vector index, and serves the chat UI plus MCP endpoint.
+### Endpoints
 
-Important runtime endpoints:
-
-- Web UI: `http://localhost:8000/`
-- Health: `http://localhost:8000/health`
-- Tool schemas: `http://localhost:8000/api/tools`
-- Reindex route: `POST http://localhost:8000/api/reindex`
-- WebSocket chat: `ws://localhost:8000/ws/chat`
-- MCP endpoint: `http://localhost:8000/mcp`
-
-Example WebSocket payload:
+| Endpoint | Purpose |
+|---|---|
+| `GET /` | Chat UI |
+| `GET /health` | Health check |
+| `GET /api/tools` | Tool schemas (local + discovered MCP tools) |
+| `POST /api/reindex` | Rebuild the vector index |
+| `WS /ws/chat` | Streaming chat |
+| `POST /mcp` | MCP server endpoint |
 
 ```json
-{
-  "type": "chat",
-  "session_id": "demo-session",
-  "user_id": "demo-user",
-  "message": "What does the clinic say about whitening aftercare?"
-}
+{"type": "chat", "session_id": "demo-session", "user_id": "demo-user",
+ "message": "What does the clinic say about whitening aftercare?"}
 ```
+
+## Tests and Evaluation
+
+```bash
+pytest tests -q -m "not integration"   # 40 fast tests, ~2s
+pytest tests -q                        # 45 including real MCP traffic, ~45s
+
+python scripts/eval/eval_retrieval.py st       # recall@k, MRR, latency
+python scripts/eval/eval_retrieval.py hashing  # lexical baseline
+python scripts/eval/eval_routing.py            # tool routing accuracy
+python scripts/eval/eval_citations.py          # citation coverage (needs a model)
+python scripts/eval/smoke.py                   # end-to-end, needs the server up
+python scripts/eval/loadtest.py 25 10          # concurrency
+```
+
+Integration tests spawn a real server and subprocess MCP servers; the network
+test skips when offline. Full methodology and caveats in [EVAL.md](EVAL.md).
 
 ## Known Limitations
 
-- The included corpus is synthetic and meant for coursework demonstration, not real patient care.
-- The fallback responder is extractive; for best answers, provide a real GGUF instruct model.
-- Appointment parsing is intentionally conservative and works best when the date is sent as `YYYY-MM-DD HH:MM`.
-- The vector store is lightweight and local; it is ideal for 50 to 100 documents but not large enterprise corpora.
-- The planner falls back to heuristics when the local LLM is unavailable or returns invalid JSON.
+- The corpus is synthetic and for coursework demonstration, not patient care.
+- `qwen2.5:1.5b` is small: it occasionally attributes a fact to a retrieved
+  sibling document rather than the exact source, and a full turn takes 25–50 s
+  on CPU. A 3B model would improve both.
+- Appointment parsing is conservative and works best with `YYYY-MM-DD HH:MM`.
+- The vector store is a flat NumPy matrix — fine for 50–100 documents, not for
+  enterprise corpora.
+- SQLite lock contention appears above ~25 concurrent users.
+- Concurrency figures in EVAL.md §6 were measured on the no-LLM path and do not
+  represent latency with a model in the loop.
+- CRM and calendar tools write to local SQLite; they are not connected to any
+  real practice-management system.
 
-## Cloud Deployment
-
-Optional deployment notes:
-
-- Suggested free tiers: Render or Google Cloud Run for the API and UI.
-- Easiest trade-off: keep the same backend and mount a smaller GGUF model or run in fallback mode for public demo reliability.
-- Public URL: `TODO`
-- Deployment changes made: `TODO`
-- Observed deployed performance: `TODO`
-
-## Postman and Demo Assets
+## Deployment and Demo Assets
 
 - Postman collection: `postman/chatbot.postman_collection.json`
-- Suggested demo flow:
-  - RAG question: ask about whitening aftercare or cancellation policy
-  - CRM memory: say "My name is Sana and I prefer morning appointments", then return with "I'm back"
-  - Tools: ask for a root canal price, then book an appointment
-- Demo video link: `TODO`
+- Suggested demo flow: ask a policy question (cites a source), introduce
+  yourself then return in a new session (CRM memory), ask a price then book
+  (catalog + calendar), paste a URL (external MCP fetch).
+- **TODO:** public URL
+- **TODO:** demo video link
