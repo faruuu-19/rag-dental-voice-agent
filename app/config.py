@@ -61,10 +61,15 @@ class Settings:
     mcp_client_servers: str = "fetch"
     mcp_client_timeout_seconds: float = 30.0
 
-    llm_provider: str = "auto"          # auto | ollama | gemini | llamacpp
+    llm_provider: str = "auto"          # auto | ollama | groq | gemini | llamacpp
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:1.5b"
     ollama_timeout_seconds: float = 120.0
+
+    groq_api_key: str | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = "llama-3.3-70b-versatile"
+    groq_timeout_seconds: float = 60.0
 
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.6-flash"
@@ -94,16 +99,17 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         _load_dotenv()
+        writable_data_dir = Path("/tmp/northstar_dental_rag") if os.getenv("VERCEL") else cls.data_dir
         return cls(
             app_name=_env("APP_NAME", cls.app_name),
             app_env=_env("APP_ENV", cls.app_env),
             host=_env("HOST", cls.host),
             port=_env_int("PORT", cls.port),
-            data_dir=Path(_env("DATA_DIR", str(cls.data_dir))),
+            data_dir=Path(_env("DATA_DIR", str(writable_data_dir))),
             documents_dir=Path(_env("DOCUMENTS_DIR", str(cls.documents_dir))),
-            index_dir=Path(_env("INDEX_DIR", str(cls.index_dir))),
-            crm_db_path=Path(_env("CRM_DB_PATH", str(cls.crm_db_path))),
-            tools_db_path=Path(_env("TOOLS_DB_PATH", str(cls.tools_db_path))),
+            index_dir=Path(_env("INDEX_DIR", str(writable_data_dir / "index"))),
+            crm_db_path=Path(_env("CRM_DB_PATH", str(writable_data_dir / "crm.sqlite"))),
+            tools_db_path=Path(_env("TOOLS_DB_PATH", str(writable_data_dir / "tools.sqlite"))),
             embedding_model_name=_env("EMBEDDING_MODEL_NAME", cls.embedding_model_name),
             embedding_dimension=_env_int("EMBEDDING_DIMENSION", cls.embedding_dimension),
             top_k=_env_int("TOP_K", cls.top_k),
@@ -120,6 +126,10 @@ class Settings:
             ollama_base_url=_env("OLLAMA_BASE_URL", cls.ollama_base_url),
             ollama_model=_env("OLLAMA_MODEL", cls.ollama_model),
             ollama_timeout_seconds=_env_float("OLLAMA_TIMEOUT_SECONDS", cls.ollama_timeout_seconds),
+            groq_api_key=os.getenv("GROQ_API_KEY") or None,
+            groq_base_url=_env("GROQ_BASE_URL", cls.groq_base_url),
+            groq_model=_env("GROQ_MODEL", cls.groq_model),
+            groq_timeout_seconds=_env_float("GROQ_TIMEOUT_SECONDS", cls.groq_timeout_seconds),
             gemini_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or None,
             gemini_model=_env("GEMINI_MODEL", cls.gemini_model),
             gemini_thinking_level=_env("GEMINI_THINKING_LEVEL", cls.gemini_thinking_level),

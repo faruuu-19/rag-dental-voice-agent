@@ -107,6 +107,61 @@ class OllamaEngine:
                     break
 
 
+class GroqEngine:
+    """Hosted generation through Groq's OpenAI-compatible chat endpoint."""
+
+    def __init__(self, settings: Settings) -> None:
+        import httpx
+
+        if not settings.groq_api_key:
+            raise ValueError("GROQ_API_KEY is required when LLM_PROVIDER=groq")
+
+        self.settings = settings
+        self.model_name = settings.groq_model
+        self.base_url = settings.groq_base_url.rstrip("/")
+        self._client = httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=settings.groq_timeout_seconds,
+            headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+        )
+
+    def _payload(self, messages: list[dict[str, str]], max_tokens: int | None, stream: bool) -> dict:
+        return {
+            "model": self.model_name,
+            "messages": messages,
+            "stream": stream,
+            "temperature": self.settings.llm_temperature,
+            "max_completion_tokens": max_tokens or self.settings.llm_max_tokens,
+        }
+
+    async def complete(self, messages: list[dict[str, str]], max_tokens: int | None = None) -> str:
+        response = await self._client.post(
+            "/chat/completions",
+            json=self._payload(messages, max_tokens, False),
+        )
+        response.raise_for_status()
+        return (response.json()["choices"][0]["message"].get("content") or "").strip()
+
+    async def stream(self, messages: list[dict[str, str]], max_tokens: int | None = None) -> AsyncIterator[str]:
+        async with self._client.stream(
+            "POST",
+            "/chat/completions",
+            json=self._payload(messages, max_tokens, True),
+        ) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                line = line.strip()
+                if not line or not line.startswith("data:"):
+                    continue
+                data = line.removeprefix("data:").strip()
+                if data == "[DONE]":
+                    break
+                chunk = json.loads(data)
+                token = chunk.get("choices", [{}])[0].get("delta", {}).get("content")
+                if token:
+                    yield token
+
+
 class GeminiEngine:
     def __init__(self, settings: Settings) -> None:
         from google import genai
@@ -172,7 +227,7 @@ def _ollama_reachable(settings: Settings) -> bool:
         return False
 
 
-def create_llm_engine(settings: Settings) -> "OllamaEngine | GeminiEngine | LlamaCppEngine | None":
+def create_llm_engine(settings: Settings) -> "OllamaEngine | GroqEngine | GeminiEngine | LlamaCppEngine | None":
     """Pick a generation backend. LLM_PROVIDER pins one; 'auto' prefers local."""
     provider = (settings.llm_provider or "auto").strip().lower()
 
@@ -183,6 +238,13 @@ def create_llm_engine(settings: Settings) -> "OllamaEngine | GeminiEngine | Llam
             except Exception:
                 if provider == "ollama":
                     raise
+
+    if provider in {"groq", "auto"} and settings.groq_api_key:
+        try:
+            return GroqEngine(settings)
+        except Exception:
+            if provider == "groq":
+                raise
 
     if provider in {"gemini", "auto"} and settings.gemini_api_key:
         try:

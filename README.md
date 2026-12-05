@@ -78,6 +78,7 @@ hosted, then offline GGUF, then no model at all.
 | Provider | Setting | Notes |
 |---|---|---|
 | **Ollama** (default) | `LLM_PROVIDER=ollama` | Local, no API key, no quota. Tested with `qwen2.5:1.5b` |
+| **Groq** | `LLM_PROVIDER=groq` | Needs `GROQ_API_KEY`. Good fit for Vercel/serverless deployments. |
 | **Gemini** | `LLM_PROVIDER=gemini` | Needs `GEMINI_API_KEY`. Faster and stronger; free tier is ~20 requests |
 | **llama.cpp** | `LLM_PROVIDER=llamacpp` | Needs `LLM_MODEL_PATH` pointing at a GGUF file |
 | **Extractive** | automatic | No model required; used when every backend is unavailable |
@@ -195,8 +196,17 @@ For local generation, install [Ollama](https://ollama.com) and pull a model:
 ollama pull qwen2.5:1.5b
 ```
 
-Without Ollama the app falls back to Gemini (if `GEMINI_API_KEY` is set), then
-llama.cpp (if `LLM_MODEL_PATH` is set), then the extractive responder.
+Without Ollama the app falls back to Groq (if `GROQ_API_KEY` is set), then
+Gemini (if `GEMINI_API_KEY` is set), then llama.cpp (if `LLM_MODEL_PATH` is set),
+then the extractive responder.
+
+For Vercel, set the hosted provider environment variables:
+
+```bash
+vercel env add LLM_PROVIDER production   # enter: groq
+vercel env add GROQ_API_KEY production
+vercel env add GROQ_MODEL production     # optional; default: llama-3.3-70b-versatile
+```
 
 ### Docker
 
